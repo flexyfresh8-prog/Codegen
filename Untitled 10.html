@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deterministic Code Bot</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:#0b0d12;color:#e6e9ef;overflow:hidden;
+  }
+  .app{display:grid;grid-template-columns:340px 1fr 1fr;gap:1px;background:#1b1f2a;height:100vh}
+  .panel{background:#0b0d12;display:flex;flex-direction:column;min-width:0;min-height:0}
+  .panel-head{
+    padding:11px 16px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+    color:#7c8798;border-bottom:1px solid #1b1f2a;display:flex;justify-content:space-between;
+    align-items:center;flex:none;font-weight:600;
+  }
+  .panel-head .st{color:#4f8cff;text-transform:none;letter-spacing:0;font-size:11px}
+
+  /* ---------- left ---------- */
+  .chat{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+  .msg{padding:10px 13px;border-radius:12px;font-size:13.5px;line-height:1.5;word-wrap:break-word}
+  .msg.user{background:#1a2130;border:1px solid #2a3446;align-self:flex-end;max-width:92%}
+  .msg.bot{background:#10131a;border:1px solid #1e2431;color:#9fabc0}
+  .msg.bot b{color:#cfd8e6}
+  .prompt-bar{padding:12px;border-top:1px solid #1b1f2a;display:flex;flex-direction:column;gap:8px;flex:none}
+  textarea{
+    width:100%;resize:none;background:#10131a;border:1px solid #232a38;color:#e6e9ef;
+    border-radius:10px;padding:10px 12px;font:inherit;font-size:13.5px;outline:none;
+  }
+  textarea:focus{border-color:#4f8cff}
+  .send{
+    background:#4f8cff;color:#fff;border:0;border-radius:10px;padding:10px;font:inherit;
+    font-weight:600;font-size:13.5px;cursor:pointer;transition:filter .15s,transform .1s;
+  }
+  .send:hover{filter:brightness(1.1)}
+  .send:active{transform:scale(.985)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px}
+  .chip{
+    background:#10131a;border:1px solid #232a38;color:#8b96a8;border-radius:20px;
+    padding:5px 10px;font-size:11.5px;cursor:pointer;font-family:inherit;transition:.15s;
+  }
+  .chip:hover{border-color:#4f8cff;color:#cfd8e6}
+
+  /* ---------- code ---------- */
+  .scroller{flex:1;overflow:auto;padding:14px 16px}
+  pre{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+      font-size:12.5px;line-height:1.65;white-space:pre;tab-size:2}
+  .c-tag{color:#7dd3fc}
+  .c-attr{color:#fbbf24}
+  .c-str{color:#86efac}
+  .c-kw{color:#c084fc}
+  .c-com{color:#4b5563;font-style:italic}
+
+  /* ---------- preview ---------- */
+  iframe{flex:1;border:0;width:100%;background:#0b0d12}
+
+  @media (max-width:980px){
+    body{overflow:auto}
+    .app{grid-template-columns:1fr;height:auto}
+    .panel{height:auto}
+    .chat{max-height:220px}
+    .scroller{max-height:360px}
+    iframe{height:420px;flex:none}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <aside class="panel">
+    <div class="panel-head">Prompt <span class="st" id="engine">rule engine v1</span></div>
+    <div class="chat" id="chat"></div>
+    <div class="chips">
+      <button class="chip" data-ex="a purple todo list with a counter">purple todo + counter</button>
+      <button class="chip" data-ex="dark page with a clock and animated gradient">clock + gradient</button>
+      <button class="chip" data-ex="light login form with a spinner">light form + spinner</button>
+      <button class="chip" data-ex="a calculator with a data table">calculator + table</button>
+    </div>
+    <form class="prompt-bar" id="prompt-form">
+      <textarea id="prompt" rows="2" placeholder="Describe the page you want…"></textarea>
+      <button class="send" type="submit">Generate</button>
+    </form>
+  </aside>
+
+  <section class="panel">
+    <div class="panel-head">Code <span class="st" id="status">idle</span></div>
+    <div class="scroller" id="scroller"><pre><code id="code"></code></pre></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">Preview</div>
+    <iframe id="preview" sandbox="allow-scripts"></iframe>
+  </section>
+
+</div>
+
+<script>
+/* =====================================================================
+   1. TINY HELPERS
+   ===================================================================== */
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+function highlight(code){
+  const re = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(<\/?[\w-]+)|(\b(?:const|let|var|function|return|if|else|for|while|new|class|true|false|null|document|window|setInterval)\b)|([\w-]+)(?==)/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(code)) !== null){
+    out += esc(code.slice(last, m.index));
+    if (m[1])      out += '<span class="c-com">' + esc(m[1]) + '</span>';
+    else if (m[2]) out += '<span class="c-str">' + esc(m[2]) + '</span>';
+    else if (m[3]) out += '<span class="c-tag">' + esc(m[3]) + '</span>';
+    else if (m[4]) out += '<span class="c-kw">'  + esc(m[4]) + '</span>';
+    else if (m[5]) out += '<span class="c-attr">'+ esc(m[5]) + '</span>';
+    last = re.lastIndex;
+  }
+  return out + esc(code.slice(last));
+}
+
+/* =====================================================================
+   2. THEME + TITLE
+   ===================================================================== */
+const COLORS = {
+  black:'#111827', white:'#f8fafc', red:'#ef4444', crimson:'#dc2626',
+  orange:'#f97316', amber:'#f59e0b', yellow:'#eab308', lime:'#84cc16',
+  green:'#22c55e', emerald:'#10b981', teal:'#14b8a6', cyan:'#06b6d4',
+  sky:'#0ea5e9', blue:'#3b82f6', indigo:'#6366f1', violet:'#8b5cf6',
+  purple:'#a855f7', fuchsia:'#d946ef', pink:'#ec4899', rose:'#f43f5e',
+  gold:'#fbbf24', coral:'#fb7185', navy:'#1e3a8a', mint:'#6ee7b7',
+  lavender:'#c4b5fd', brown:'#a16207', gray:'#6b7280', grey:'#6b7280'
+};
+
+function detectTheme(p){
+  let accent = '#6366f1';
+  let found = null;
+  for (const name in COLORS){
+    if (new RegExp('\\b' + name + '\\b').test(p)){ found = name; break; }
+  }
+  let light = /\b(light|bright|day|white)\b/.test(p) && !/\bdark\b/.test(p);
+  if (found === 'white'){ light = true; found = null; }
+  else if (found === 'black'){ light = false; found = null; }
+  if (found) accent = COLORS[found];
+
+  return light
+    ? { bg:'#f6f7fb', panel:'#ffffff', text:'#101828', muted:'#667085', border:'#e4e7ec', accent, light:true }
+    : { bg:'#0b0d12', panel:'#12151d', text:'#e8ecf4', muted:'#8b96a8', border:'#232a38', accent, light:false };
+}
+
+const STOP = new Set(('make me a an the with and or for of to please create build page website site app ' +
+  'in on that has have some my i want can you it using use showing show which is are be called').split(' '));
+
+function makeTitle(prompt){
+  const words = String(prompt).replace(/[^\w\s-]/g, ' ').split(/\s+/).filter(Boolean);
+  const kept = [];
+  for (const w of words){
+    if (STOP.has(w.toLowerCase())) continue;
+    kept.push(w);
+    if (kept.length === 4) break;
+  }
+  if (!kept.length) return 'Hello, World';
+  return kept.map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+}
+
+/* =====================================================================
+   3. BLOCK BUILDERS  (each returns { html, css, js })
+   ===================================================================== */
+const BUILDERS = {
+
+  navbar: ({title}) => ({
+    html: `<nav class="nav">
+  <span class="nav-brand">${esc(title)}</span>
+  <ul class="nav-links">
+    <li><a href="#">Home</a></li>
+    <li><a href="#">Work</a></li>
+    <li><a href="#">Contact</a></li>
+  </ul>
+</nav>`,
+    css: `.nav{display:flex;justify-content:space-between;align-items:center;
+  padding:14px 22px;border-bottom:1px solid var(--border);background:var(--panel)}
+.nav-brand{font-weight:800;letter-spacing:-.02em}
+.nav-links{display:flex;gap:20px;list-style:none;margin:0;padding:0}
+.nav-links a{color:var(--muted);text-decoration:none;font-size:14px}
+.nav-links a:hover{color:var(--accent)}`,
+    js: ''
+  }),
+
+  hero: ({title}) => ({
+    html: `<header class="card hero">
+  <h1>${esc(title)}</h1>
+  <p class="muted">A page assembled deterministically from your prompt — no AI, just rules.</p>
+  <div class="row"><button class="btn" id="hero-btn">Get started</button></div>
+</header>`,
+    css: `.hero h1{margin:0 0 10px;font-size:38px;letter-spacing:-.03em;line-height:1.15}
+.hero p{margin:0 0 18px;font-size:16px}`,
+    js: `document.getElementById('hero-btn').onclick = function () {
+  this.textContent = 'Hello! 👋';
+};`
+  }),
+
+  counter: () => ({
+    html: `<section class="card">
+  <h2>Counter</h2>
+  <div class="counter-value" id="count">0</div>
+  <div class="row" style="justify-content:center">
+    <button class="btn ghost" id="dec">−1</button>
+    <button class="btn ghost" id="reset">Reset</button>
+    <button class="btn" id="inc">+1</button>
+  </div>
+</section>`,
+    css: `.counter-value{font-size:64px;font-weight:800;text-align:center;color:var(--accent);
+  font-variant-numeric:tabular-nums;line-height:1.1;margin-bottom:16px}`,
+    js: `let count = 0;
+const out = document.getElementById('count');
+function render() { out.textContent = count; }
+document.getElementById('inc').onclick = function () { count++; render(); };
+document.getElementById('dec').onclick = function () { count--; render(); };
+document.getElementById('reset').onclick = function () { count = 0; render(); };`
+  }),
+
+  todo: () => ({
+    html: `<section class="card">
+  <h2>Todo List</h2>
+  <form class="row" id="todo-form">
+    <input class="input" id="todo-input" placeholder="Add a task…" autocomplete="off">
+    <button class="btn" type="submit">Add</button>
+  </form>
+  <ul class="todo-list" id="todo-list"></ul>
+</section>`,
+    css: `.todo-list{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.todo-list li{display:flex;align-items:center;gap:10px;padding:9px 14px;
+  border:1px solid var(--border);border-radius:10px}
+.todo-list li span{flex:1;cursor:pointer;font-size:14px}
+.todo-list li.done span{text-decoration:line-through;color:var(--muted)}
+.todo-list li button{background:none;border:0;color:var(--muted);cursor:pointer;
+  font-size:20px;line-height:1;padding:0 4px}
+.todo-list li button:hover{color:var(--accent)}`,
+    js: `const form = document.getElementById('todo-form');
+const input = document.getElementById('todo-input');
+const list = document.getElementById('todo-list');
+
+form.onsubmit = function (e) {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+
+  const li = document.createElement('li');
+  const span = document.createElement('span');
+  span.textContent = text;
+  span.onclick = function () { li.classList.toggle('done'); };
+
+  const del = document.createElement('button');
+  del.textContent = '×';
+  del.onclick = function () { li.remove(); };
+
+  li.append(span, del);
+  list.append(li);
+  input.value = '';
+  input.focus();
+};`
+  }),
+
+  clock: () => ({
+    html: `<section class="card">
+  <h2>Clock</h2>
+  <div class="clock" id="clock">--:--:--</div>
+  <div class="muted" id="clock-date"></div>
+</section>`,
+    css: `.clock{font-size:52px;font-weight:800;letter-spacing:-.02em;
+  color:var(--accent);font-variant-numeric:tabular-nums;line-height:1.1}`,
+    js: `function tick() {
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleTimeString();
+  document.getElementById('clock-date').textContent = now.toLocaleDateString(undefined, {
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+  });
+}
+tick();
+setInterval(tick, 1000);`
+  }),
+
+  stopwatch: () => ({
+    html: `<section class="card">
+  <h2>Stopwatch</h2>
+  <div class="clock" id="sw">00:00.00</div>
+  <div class="row" style="margin-top:16px">
+    <button class="btn" id="sw-start">Start</button>
+    <button class="btn ghost" id="sw-stop">Stop</button>
+    <button class="btn ghost" id="sw-reset">Reset</button>
+  </div>
+</section>`,
+    css: `.clock{font-size:52px;font-weight:800;letter-spacing:-.02em;
+  color:var(--accent);font-variant-numeric:tabular-nums;line-height:1.1}`,
+    js: `let ms = 0;
+let timer = null;
+const out = document.getElementById('sw');
+
+function fmt(t) {
+  const m = Math.floor(t / 60000);
+  const s = Math.floor((t % 60000) / 1000);
+  const c = Math.floor((t % 1000) / 10);
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + String(c).padStart(2, '0');
+}
+function render() { out.textContent = fmt(ms); }
+
+document.getElementById('sw-start').onclick = function () {
+  if (timer) return;
+  timer = setInterval(function () { ms += 10; render(); }, 10);
+};
+document.getElementById('sw-stop').onclick = function () {
+  clearInterval(timer); timer = null;
+};
+document.getElementById('sw-reset').onclick = function () {
+  clearInterval(timer); timer = null; ms = 0; render();
+};
+render();`
+  }),
+
+  calculator: () => {
+    const keys = ['C','back','/','*','7','8','9','-','4','5','6','+','1','2','3','=','0','.'];
+    const label = { C:'C', back:'⌫', '/':'÷', '*':'×', '-':'−', '+':'+' };
+    const btns = keys.map(k => {
+      const span = k === '=' ? ' style="grid-row:span 2"' : k === '0' ? ' style="grid-column:span 2"' : '';
+      const cls = (k === '=' || /[0-9.]/.test(k)) ? 'btn' : 'btn ghost';
+      return `    <button class="${cls}" data-k="${k}"${span}>${label[k] || k}</button>`;
+    }).join('\n');
+
+    return {
+      html: `<section class="card">
+  <h2>Calculator</h2>
+  <div class="calc-display" id="calc-display">0</div>
+  <div class="calc-grid">
+${btns}
+  </div>
+</section>`,
+      css: `.calc-display{font-size:36px;font-weight:700;text-align:right;padding:10px 6px 16px;
+  font-variant-numeric:tabular-nums;overflow:hidden;color:var(--accent)}
+.calc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.calc-grid .btn{padding:14px 0;font-size:15px}`,
+      js: `let expr = '';
+const display = document.getElementById('calc-display');
+
+function show() { display.textContent = expr || '0'; }
+
+function evaluate(s) {
+  const tokens = s.match(/(\\d+\\.?\\d*)|[+\\-*/]/g) || [];
+  if (!tokens.length) return 0;
+  let total = parseFloat(tokens[0]) || 0;
+  for (let i = 1; i < tokens.length; i += 2) {
+    const op = tokens[i];
+    const v = parseFloat(tokens[i + 1]);
+    if (isNaN(v)) break;
+    if (op === '+') total += v;
+    else if (op === '-') total -= v;
+    else if (op === '*') total *= v;
+    else if (op === '/') total = v === 0 ? NaN : total / v;
+  }
+  return Math.round(total * 1e10) / 1e10;
+}
+
+document.querySelectorAll('[data-k]').forEach(function (b) {
+  b.onclick = function () {
+    const k = b.dataset.k;
+    if (k === 'C') expr = '';
+    else if (k === 'back') expr = expr.slice(0, -1);
+    else if (k === '=') expr = String(evaluate(expr));
+    else expr += k;
+    show();
+  };
+});
+show();`
+    };
+  },
+
+  form: () => ({
+    html: `<section class="card">
+  <h2>Contact</h2>
+  <form id="contact-form" style="display:flex;flex-direction:column;gap:10px">
+    <input class="input" id="c-name" placeholder="Your name" required>
+    <input class="input" id="c-email" type="email" placeholder="you@example.com" required>
+    <textarea class="input" id="c-msg" rows="3" placeholder="Message…"></textarea>
+    <button class="btn" type="submit">Send</button>
+  </form>
+  <p class="muted" id="c-done" style="display:none;margin:14px 0 0">✓ Sent — thanks!</p>
+</section>`,
+    css: `#contact-form .input{flex:none;width:100%}`,
+    js: `const cform = document.getElementById('contact-form');
+const cdone = document.getElementById('c-done');
+
+cform.onsubmit = function (e) {
+  e.preventDefault();
+  cdone.style.display = 'block';
+  cform.reset();
+};`
+  }),
+
+  cards: () => ({
+    html: `<section class="card">
+  <h2>Features</h2>
+  <div class="card-grid">
+    <div class="mini"><h3>Fast</h3><p class="muted">Rendered instantly, no server round trip.</p></div>
+    <div class="mini"><h3>Deterministic</h3><p class="muted">Same prompt always gives the same page.</p></div>
+    <div class="mini"><h3>Tiny</h3><p class="muted">No frameworks, no dependencies.</p></div>
+  </div>
+</section>`,
+    css: `.card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.mini{border:1px solid var(--border);border-radius:12px;padding:16px}
+.mini h3{margin:0 0 6px;font-size:15px}
+.mini p{margin:0;font-size:13px}`,
+    js: ''
+  }),
+
+  gallery: () => ({
+    html: `<section class="card">
+  <h2>Gallery</h2>
+  <div class="gallery">
+${[0,1,2,3,4,5].map(i =>
+  `    <div class="tile" style="filter:hue-rotate(${i * 28}deg);opacity:${(1 - i * 0.07).toFixed(2)}"></div>`
+).join('\n')}
+  </div>
+</section>`,
+    css: `.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{aspect-ratio:1;border-radius:12px;
+  background:linear-gradient(135deg,var(--accent),rgba(0,0,0,.45));
+  transition:transform .2s}
+.tile:hover{transform:scale(1.04)}`,
+    js: ''
+  }),
+
+  table: () => ({
+    html: `<section class="card">
+  <h2>Leaderboard</h2>
+  <table class="tbl">
+    <thead><tr><th>Name</th><th>Role</th><th>Score</th></tr></thead>
+    <tbody>
+      <tr><td>Ada</td><td>Engineer</td><td>98</td></tr>
+      <tr><td>Grace</td><td>Compiler</td><td>95</td></tr>
+      <tr><td>Alan</td><td>Cryptography</td><td>93</td></tr>
+      <tr><td>Katherine</td><td>Math</td><td>99</td></tr>
+    </tbody>
+  </table>
+</section>`,
+    css: `.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;
+  text-transform:uppercase;letter-spacing:.06em;padding:8px 10px;border-bottom:1px solid var(--border)}
+.tbl td{padding:10px;border-bottom:1px solid var(--border)}
+.tbl tr:last-child td{border-bottom:0}
+.tbl tbody tr:hover{background:rgba(127,127,127,.08)}`,
+    js: ''
+  }),
+
+  spinner: () => ({
+    html: `<section class="card" style="display:flex;flex-direction:column;align-items:center;gap:14px;padding:40px">
+  <div class="spinner"></div>
+  <p class="muted" id="spin-label">Loading</p>
+</section>`,
+    css: `.spinner{width:44px;height:44px;border-radius:50%;
+  border:4px solid var(--border);border-top-color:var(--accent);
+  animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}`,
+    js: `let dots = 0;
+setInterval(function () {
+  dots = (dots + 1) % 4;
+  document.getElementById('spin-label').textContent = 'Loading' + '.'.repeat(dots);
+}, 400);`
+  }),
+
+  button: () => ({
+    html: `<section class="card">
+  <h2>Button</h2>
+  <div class="row">
+    <button class="btn" id="b1">Click me</button>
+    <button class="btn ghost" id="b2">Reset</button>
+  </div>
+  <p class="muted" id="b-out" style="margin:14px 0 0">Clicks: 0</p>
+</section>`,
+    css: '',
+    js: `let clicks = 0;
+const bout = document.getElementById('b-out');
+document.getElementById('b1').onclick = function () {
+  clicks++;
+  bout.textContent = 'Clicks: ' + clicks;
+};
+document.getElementById('b2').onclick = function () {
+  clicks = 0;
+  bout.textContent = 'Clicks: 0';
+};`
+  }),
+
+  gradient: () => ({
+    html: '',
+    css: `body{
+  background:linear-gradient(-45deg,var(--bg),var(--accent),var(--bg),var(--panel));
+  background-size:400% 400%;
+  animation:gradientShift 14s ease infinite;
+}
+@keyframes gradientShift{
+  0%{background-position:0% 50%}
+  50%{background-position:100% 50%}
+  100%{background-position:0% 50%}
+}`,
+    js: ''
+  })
+};
+
+/* =====================================================================
+   4. DETECTION
+   ===================================================================== */
+const ORDER = ['navbar','hero','counter','todo','clock','stopwatch','calculator',
+               'form','cards','gallery','table','spinner','button','gradient'];
+
+const LABELS = {
+  navbar:'a navigation bar', hero:'a hero section', counter:'a counter',
+  todo:'a todo list', clock:'a live clock', stopwatch:'a stopwatch',
+  calculator:'a calculator', form:'a contact form', cards:'feature cards',
+  gallery:'an image gallery', table:'a data table', spinner:'a loading spinner',
+  button:'a button', gradient:'an animated gradient'
+};
+
+function detectFeatures(p){
+  const has = re => re.test(p);
+  const f = [];
+
+  if (has(/\b(counter|tally|increment|decrement)\b/))            f.push('counter');
+  if (has(/\b(todo|to-do|task|checklist)\b/))                    f.push('todo');
+  if (has(/\b(clock|digital time)\b/))                           f.push('clock');
+  if (has(/\b(stopwatch|timer|countdown)\b/))                    f.push('stopwatch');
+  if (has(/\b(calculator|calc|math)\b/))                         f.push('calculator');
+  if (has(/\b(form|login|signup|sign in|sign up|contact|newsletter)\b/)) f.push('form');
+  if (has(/\b(cards?|pricing|features?)\b/))                     f.push('cards');
+  if (has(/\b(gallery|images?|photos?|pictures?)\b/))            f.push('gallery');
+  if (has(/\b(table|rows|leaderboard|dataset)\b/))               f.push('table');
+  if (has(/\b(spinner|loader|loading)\b/))                       f.push('spinner');
+  if (has(/\b(navbar|nav|navigation|menu)\b/))                   f.push('navbar');
+  if (has(/\b(hero|landing|homepage|banner)\b/))                 f.push('hero');
+  if (has(/\b(gradient|animated background|animation|rainbow)\b/)) f.push('gradient');
+  if (has(/\b(button|btn)\b/) && !f.includes('counter'))         f.push('button');
+
+  if (!f.length) f.push('hero', 'button');
+
+  f.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  return f.slice(0, 6);
+}
+
+/* =====================================================================
+   5. DOCUMENT ASSEMBLY
+   ===================================================================== */
+function buildDoc({ title, theme, nav, body, css, js }){
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<style>
+  :root{
+    --bg:${theme.bg};
+    --panel:${theme.panel};
+    --text:${theme.text};
+    --muted:${theme.muted};
+    --border:${theme.border};
+    --accent:${theme.accent};
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:var(--bg);color:var(--text);min-height:100vh;line-height:1.5;
+  }
+  .wrap{max-width:860px;margin:0 auto;padding:28px 20px 72px;
+    display:flex;flex-direction:column;gap:22px}
+  .card{background:var(--panel);border:1px solid var(--border);
+    border-radius:16px;padding:22px}
+  .card h1{margin:0 0 10px}
+  .card h2{margin:0 0 14px;font-size:13px;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--muted)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .btn{background:var(--accent);color:#fff;border:0;border-radius:10px;
+    padding:10px 18px;font:inherit;font-weight:600;font-size:14px;cursor:pointer;
+    transition:filter .15s,transform .1s}
+  .btn:hover{filter:brightness(1.1)}
+  .btn:active{transform:scale(.97)}
+  .btn.ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
+  .input{flex:1;min-width:160px;background:transparent;border:1px solid var(--border);
+    color:var(--text);border-radius:10px;padding:10px 14px;font:inherit;font-size:14px;
+    outline:none}
+  .input:focus{border-color:var(--accent)}
+  .muted{color:var(--muted);font-size:14px}
+${css}
+</style>
+</head>
+<body>
+${nav}
+<main class="wrap">
+${body}
+</main>
+<script>
+${js}
+<\/script>
+</body>
+</html>`;
+}
+
+function generateCode(prompt){
+  const raw = String(prompt || '').trim();
+  const p = ' ' + raw.toLowerCase().replace(/\s+/g, ' ') + ' ';
+  const theme = detectTheme(p);
+  const title = makeTitle(raw);
+  const feats = detectFeatures(p);
+
+  const parts = feats.map(k => ({ key: k, ...BUILDERS[k]({ title, theme }) }));
+
+  const nav  = parts.filter(x => x.key === 'navbar').map(x => x.html).join('\n');
+  const body = parts.filter(x => x.key !== 'navbar' && x.html).map(x => x.html).join('\n\n');
+  const css  = parts.map(x => x.css).filter(Boolean).join('\n');
+  const js   = parts.map(x => x.js).filter(Boolean).join('\n\n');
+
+  const code = buildDoc({ title, theme, nav, body, css, js });
+  return { code, title, theme, feats };
+}
+
+/* =====================================================================
+   6. UI WIRING
+   ===================================================================== */
+const chatEl   = document.getElementById('chat');
+const codeEl   = document.getElementById('code');
+const scroller = document.getElementById('scroller');
+const statusEl = document.getElementById('status');
+const preview  = document.getElementById('preview');
+
+let runId = 0;
+
+function addMsg(who, html){
+  const div = document.createElement('div');
+  div.className = 'msg ' + who;
+  div.innerHTML = html;
+  chatEl.append(div);
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+function typeCode(code, onDone){
+  const id = ++runId;
+  const total = code.length;
+  const duration = Math.min(3200, Math.max(850, total * 0.8));
+  const t0 = performance.now();
+  let lastPaint = 0;
+
+  function frame(now){
+    if (id !== runId) return;
+    const p = Math.min(1, (now - t0) / duration);
+
+    if (now - lastPaint > 33 || p === 1){
+      lastPaint = now;
+      const n = p === 1 ? total : Math.floor(p * total);
+      codeEl.innerHTML = highlight(code.slice(0, n));
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+
+    if (p < 1) requestAnimationFrame(frame);
+    else onDone();
+  }
+  requestAnimationFrame(frame);
+}
+
+function summarize(meta){
+  const names = meta.feats.map(f => LABELS[f] || f);
+  const list = names.length > 1
+    ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]
+    : names[0];
+  const kind = meta.theme.light ? 'light' : 'dark';
+  return `Built <b>${meta.title}</b> — ${list}.<br>` +
+         `<span style="opacity:.7">${kind} theme · accent ${meta.theme.accent} · ` +
+         `${meta.code.length.toLocaleString()} chars · ${meta.feats.length} block(s)</span>`;
+}
+
+function run(prompt){
+  const text = (prompt || '').trim();
+  if (!text) return;
+
+  addMsg('user', esc(text));
+  const meta = generateCode(text);
+
+  statusEl.textContent = 'writing…';
+  codeEl.innerHTML = '';
+
+  typeCode(meta.code, () => {
+    statusEl.textContent = 'rendering…';
+    preview.srcdoc = meta.code;
+    addMsg('bot', summarize(meta));
+    setTimeout(() => { statusEl.textContent = 'done'; }, 350);
+  });
+}
+
+document.getElementById('prompt-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const ta = document.getElementById('prompt');
+  const v = ta.value;
+  ta.value = '';
+  run(v);
+});
+
+document.querySelectorAll('.chip').forEach(c => {
+  c.addEventListener('click', () => run(c.dataset.ex));
+});
+
+/* boot with a demo */
+addMsg('bot', 'I am a deterministic code bot. No model, no randomness — just keyword rules. Describe a page and I will write it.');
+setTimeout(() => run('a purple todo list with a counter'), 400);
+</script>
+</body>
+</html>
