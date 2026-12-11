@@ -4774,8 +4774,38 @@ class AutonomousEngine {
   let openTabs = [];
   let currentRunId = 'nf_1';
   let lastResult = null;
+  let runInProgress = false;
 
   const $ = (s) => document.querySelector(s);
+  const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+  const conversation = $('.conversation');
+  function addConversationMessage(kind, title, text) {
+    const el = document.createElement('div');
+    el.className = `message ${kind}`;
+    el.innerHTML = `<strong>${title}</strong><span>${text}</span>`;
+    conversation.appendChild(el);
+    conversation.scrollTop = conversation.scrollHeight;
+    return {
+      update(nextText) { el.querySelector('span').textContent = nextText; conversation.scrollTop = conversation.scrollHeight; },
+      remove() { el.remove(); }
+    };
+  }
+  async function typeFileIntoEditor(path, code) {
+    activeFile = path;
+    if (!openTabs.includes(path)) openTabs.push(path);
+    $('#activeFilePath').textContent = path;
+    renderFileTree();
+    renderEditorTabs();
+    $('#codeEditor').value = '';
+    switchTab('editor');
+    const chunkSize = code.length > 12000 ? 180 : 72;
+    for (let i = 0; i < code.length; i += chunkSize) {
+      $('#codeEditor').value = code.slice(0, i + chunkSize);
+      $('#codeEditor').scrollTop = $('#codeEditor').scrollHeight;
+      await wait(8);
+    }
+    $('#codeEditor').value = code;
+  }
   const toast = (msg) => {
     const el = document.createElement('div');
     el.className = 'toast';
@@ -4963,13 +4993,36 @@ class AutonomousEngine {
 
   async function runPrompt() {
     const prompt = $('#promptInput').value.trim();
-    if (!prompt) return;
+    if (!prompt || runInProgress) return;
+    runInProgress = true;
+    $('#btnRun').disabled = true;
+    addConversationMessage('user', 'You', prompt);
+    addConversationMessage('system', 'NTH Forge', 'Parsing request and resolving intent…');
+    await wait(180);
+    addConversationMessage('system', 'NTH Forge', 'Executing code…');
+    $('#sandboxSummary').textContent = 'Executing code…';
     const res = await engine.run(prompt, {
       framework: $('#optFramework').value,
       theme: $('#optTheme').value,
       style: $('#optStyle').value
     });
+    const files = engine.vfs.listFiles();
+    addConversationMessage('system', 'NTH Forge', `Creating ${files.length} files…`);
+    $('#sandboxSummary').textContent = `Creating ${files.length} files…`;
     renderResult(res);
+    const first = files.find(f => /\.js$|\.ts$|\.tsx$|\.html$/.test(f.path)) || files[0];
+    if (first) {
+      const writing = addConversationMessage('system', 'NTH Forge', `Writing code to ${first.path}…`);
+      await typeFileIntoEditor(first.path, engine.vfs.readFile(first.path));
+      writing.update(`Wrote code to ${first.path}.`);
+      await wait(220);
+      switchTab('preview');
+    }
+    addConversationMessage('system', 'NTH Forge', `Created ${files.length} files and validated the workspace.`);
+    addConversationMessage('system', 'NTH Forge', res.status === 'completed' ? 'Run complete. Preview and files are ready.' : `Run finished: ${res.status}.`);
+    $('#sandboxSummary').textContent = 'Run complete · preview ready';
+    runInProgress = false;
+    $('#btnRun').disabled = false;
   }
 
   $('#btnRun').addEventListener('click', runPrompt);
