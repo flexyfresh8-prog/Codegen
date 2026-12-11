@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>NTH Forge V2 — Autonomous Deterministic Software Engine</title>
+  <style>
+    :root {
+      --bg: #080b12;
+      --surface: #0f1420;
+      --surface-2: #161d2e;
+      --surface-3: #1e273d;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #7c3aed;
+      --accent-2: #a78bfa;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --radius: 12px;
+      --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; }
+    .app-shell { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+      flex-shrink: 0; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; background: rgba(124, 58, 237, 0.18); color: var(--accent-2);
+      border: 1px solid rgba(167, 139, 250, 0.25);
+    }
+    .pill.ok { background: rgba(16, 185, 129, 0.14); color: #34d399; border-color: rgba(16, 185, 129, 0.25); }
+    .top-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 36px; padding: 6px 12px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font: inherit; font-weight: 600; font-size: 12.5px;
+      cursor: pointer; transition: background 140ms ease, transform 120ms ease;
+    }
+    .btn:hover { background: var(--surface-3); }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); border-color: transparent; color: #fff; }
+    .btn-primary:hover { background: #6d28d9; }
+    .workspace { display: grid; grid-template-columns: 380px 1fr; flex: 1; min-height: 0; }
+    .left-rail {
+      background: var(--surface); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding: 14px; gap: 12px;
+    }
+    .right-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
+    .prompt-box {
+      width: 100%; min-height: 88px; resize: vertical; padding: 10px 12px; border-radius: var(--radius);
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      font-family: inherit; font-size: 13.5px; line-height: 1.45;
+    }
+    .prompt-box:focus { outline: 2px solid var(--accent); border-color: transparent; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .select, .input {
+      min-height: 36px; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font: inherit; font-size: 12.5px;
+    }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      padding: 4px 9px; border-radius: 999px; font-size: 11.5px; background: var(--surface-2);
+      border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+    }
+    .chip:hover { color: var(--text); border-color: var(--accent-2); }
+    .section-card {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .section-title { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+    .ir-tags { display: flex; gap: 5px; flex-wrap: wrap; }
+    .ir-tag { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--surface-3); color: var(--text); font-family: var(--mono); }
+    .ir-tag.neg { background: rgba(239,68,68,0.18); color: #fca5a5; }
+    .ir-tag.bind { background: rgba(59,130,246,0.18); color: #93c5fd; }
+    .file-item {
+      display: flex; justify-content: space-between; align-items: center; padding: 6px 8px;
+      border-radius: 7px; cursor: pointer; font-family: var(--mono); font-size: 12px; color: var(--muted);
+    }
+    .file-item:hover, .file-item.active { background: var(--surface-3); color: var(--text); }
+    .pane-toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+    .tab {
+      min-height: 34px; padding: 6px 12px; border-radius: 8px; border: none; background: transparent;
+      color: var(--muted); font: inherit; font-weight: 600; font-size: 12.5px; cursor: pointer;
+    }
+    .tab.active { background: var(--surface-3); color: var(--text); }
+    .pane-body { flex: 1; min-height: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+    .view-panel { display: none; flex: 1; min-height: 0; overflow: auto; }
+    .view-panel.active { display: flex; flex-direction: column; }
+    .preview-stage { flex: 1; display: flex; justify-content: center; align-items: stretch; padding: 12px; background: #05070c; overflow: auto; }
+    .preview-frame {
+      width: 100%; height: 100%; border: 1px solid var(--border); border-radius: 12px; background: #fff;
+      transition: width 200ms ease;
+    }
+    .editor-tabs { display: flex; gap: 4px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--border); overflow-x: auto; }
+    .code-area {
+      flex: 1; width: 100%; border: none; padding: 14px; background: #0a0e17; color: #e2e8f0;
+      font-family: var(--mono); font-size: 13px; line-height: 1.55; resize: none; outline: none;
+    }
+    .comp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; padding: 14px; }
+    .comp-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: none; align-items: center;
+      justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 18px; max-width: 560px; width: 100%; max-height: 85dvh; overflow: auto; display: flex; flex-direction: column; gap: 12px;
+    }
+    .toast-host { position: fixed; bottom: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 60; }
+    .toast { background: var(--surface-3); border: 1px solid var(--border); color: var(--text); padding: 10px 14px; border-radius: 10px; font-size: 12.5px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+    @media (max-width: 960px) {
+      .workspace { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+      .left-rail { max-height: 44dvh; border-right: none; border-bottom: 1px solid var(--border); }
+      .btn, .tab, .select, .input { min-height: 44px; }
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <span>⚡ NTH Forge V2</span>
+      <span class="pill" id="regBadge">1,053 components</span>
+      <span class="pill ok">Zero-LLM · Offline</span>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn" id="btnUndo" title="Undo (Ctrl+Z)">↶ Undo</button>
+      <button type="button" class="btn" id="btnRedo" title="Redo">↷ Redo</button>
+      <button type="button" class="btn" id="btnExportZip">⬇ Export ZIP</button>
+      <button type="button" class="btn" id="btnSettings">⚙ Settings</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="left-rail">
+      <div>
+        <textarea id="promptInput" class="prompt-box" placeholder="Describe your app or follow-up edit (e.g., Create a dark dashboard with a red sidebar, blue buttons, animated charts and three pages. Do not include authentication.)"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button type="button" class="btn btn-primary" id="btnRun" style="flex:1">▶ Generate &amp; Validate</button>
+          <button type="button" class="btn" id="btnClear">Clear</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <select id="optFramework" class="select" aria-label="Target Framework" style="flex:1">
+          <option value="vanilla">Vanilla HTML/JS</option>
+          <option value="react">React + TypeScript</option>
+        </select>
+        <select id="optTheme" class="select" aria-label="Theme">
+          <option value="auto">Theme: Auto</option>
+          <option value="dark">Theme: Dark</option>
+          <option value="light">Theme: Light</option>
+        </select>
+        <select id="optStyle" class="select" aria-label="Design Style">
+          <option value="auto">Style: Auto</option>
+          <option value="liquid-glass">Liquid Glass</option>
+          <option value="minimalist">Minimalist</option>
+          <option value="apple-inspired">Apple-Inspired</option>
+          <option value="cyberpunk">Cyberpunk</option>
+          <option value="brutalist">Brutalist</option>
+          <option value="editorial">Editorial</option>
+        </select>
+      </div>
+
+      <div class="chips" id="presetChips"></div>
+
+      <div id="clarifyBox" class="section-card" style="display:none;border-color:var(--warn)">
+        <div class="section-title"><span>Clarification Needed</span></div>
+        <div id="clarifyContent" style="font-size:12.5px"></div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-title"><span>Semantic IR &amp; Bindings</span><span id="irStatus" style="color:var(--accent-2)">Ready</span></div>
+        <div id="irTags" class="ir-tags"></div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-title"><span>Autonomous Plan</span><span id="planLatency">0ms</span></div>
+        <div id="planList" style="display:flex;flex-direction:column;gap:4px;font-size:12px"></div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-title"><span>Project Files</span><span id="fileCount">0 files</span></div>
+        <div id="fileTree" style="display:flex;flex-direction:column;gap:2px;max-height:200px;overflow:auto"></div>
+      </div>
+    </aside>
+
+    <section class="right-pane">
+      <div class="pane-toolbar">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" data-tab="preview">Live Preview</button>
+          <button type="button" class="tab" data-tab="editor">Code &amp; Diffs</button>
+          <button type="button" class="tab" data-tab="terminal">Terminal &amp; Inspector</button>
+          <button type="button" class="tab" data-tab="timeline">Tool Timeline</button>
+          <button type="button" class="tab" data-tab="components">Component Browser</button>
+        </div>
+        <div class="row" id="deviceControls">
+          <button type="button" class="btn" data-width="100%">Desktop</button>
+          <button type="button" class="btn" data-width="768px">iPad</button>
+          <button type="button" class="btn" data-width="390px">Mobile</button>
+        </div>
+      </div>
+
+      <div class="pane-body">
+        <div id="panel-preview" class="view-panel active">
+          <div class="preview-stage">
+            <iframe id="previewFrame" class="preview-frame" sandbox="allow-scripts" title="Sandboxed Live Preview"></iframe>
+          </div>
+          <div id="sandboxBar" style="padding:6px 14px;background:var(--surface);border-top:1px solid var(--border);font-size:12px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+            <span id="sandboxSummary">Sandbox idle</span>
+            <button type="button" class="btn" id="btnTestClick" style="min-height:28px;padding:2px 10px">Test Interaction</button>
+          </div>
+        </div>
+
+        <div id="panel-editor" class="view-panel">
+          <div class="editor-tabs" id="editorTabs"></div>
+          <div style="padding:6px 12px;background:var(--surface-2);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <span id="activeFilePath" style="font-family:var(--mono);font-size:12px;color:var(--muted)">No file selected</span>
+            <div class="row">
+              <button type="button" class="btn" id="btnSaveFile" style="min-height:30px">Save &amp; Re-run</button>
+              <button type="button" class="btn" id="btnShowDiff" style="min-height:30px">View Diff</button>
+            </div>
+          </div>
+          <textarea id="codeEditor" class="code-area" spellcheck="false"></textarea>
+        </div>
+
+        <div id="panel-terminal" class="view-panel" style="padding:14px;gap:12px">
+          <div class="section-card">
+            <div class="section-title"><span>Execution, Validation &amp; Repair Output</span></div>
+            <pre id="terminalOut" style="margin:0;font-family:var(--mono);font-size:12px;white-space:pre-wrap;color:#cbd5e1"></pre>
+          </div>
+          <div class="section-card">
+            <div class="section-title"><span>DOM, Style &amp; Accessibility Inspector</span></div>
+            <pre id="inspectorOut" style="margin:0;font-family:var(--mono);font-size:12px;white-space:pre-wrap;color:#93c5fd"></pre>
+          </div>
+        </div>
+
+        <div id="panel-timeline" class="view-panel" style="padding:14px">
+          <div class="section-card">
+            <div class="section-title"><span>Autonomous Tool Activity Timeline</span></div>
+            <div id="timelineList" style="display:flex;flex-direction:column;gap:6px;font-family:var(--mono);font-size:12px"></div>
+          </div>
+        </div>
+
+        <div id="panel-components" class="view-panel">
+          <div style="padding:12px 14px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap">
+            <input id="compSearch" class="input" placeholder="Search 1,053 components (e.g. shader, kanban, chart, liquid glass)..." style="flex:2;min-width:200px" />
+            <select id="compCategory" class="select" style="flex:1;min-width:160px"><option value="">All Categories</option></select>
+          </div>
+          <div id="compGrid" class="comp-grid"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="modalBackdrop" class="modal-backdrop">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <strong id="modalTitle">Modal</strong>
+      <button type="button" class="btn" id="btnCloseModal">✕</button>
+    </div>
+    <div id="modalBody" style="font-size:13px"></div>
+  </div>
+</div>
+
+<div id="toastHost" class="toast-host"></div>
+
+<!-- INLINED_ENGINE_BUNDLE -->
+<script>
+(function(){
+  const { AutonomousEngine, registry, toolRegistry, instrumentHtmlForSandbox, buildCombinedHtml } = window.NTHForge;
+  const engine = new AutonomousEngine();
+  const PRESETS = [
+    'Create a dark dashboard with a red sidebar, blue buttons, animated charts and three pages. Do not include authentication.',
+    'Build a liquid glass expense tracker with search, stats and chart',
+    'Create a React TypeScript dashboard with kanban, calendar and table',
+    'Build a cyberpunk app with WebGL shader, terminal and command palette',
+    'Create an offline minimalist calculator and drift-free stopwatch',
+    'Make the sidebar narrower',
+    'Replace the background with liquid glass',
+    'Add another page using the existing design'
+  ];
+
+  let activeFile = null;
+  let openTabs = [];
+  let currentRunId = 'nf_1';
+  let lastResult = null;
+
+  const $ = (s) => document.querySelector(s);
+  const toast = (msg) => {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    $('#toastHost').appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+  };
+
+  // Populate presets & component categories
+  $('#regBadge').textContent = `${registry.count().toLocaleString()} components`;
+  const chipsEl = $('#presetChips');
+  PRESETS.forEach((p, idx) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.textContent = idx < 5 ? p.slice(0, 36) + '…' : '↳ ' + p;
+    b.title = p;
+    b.addEventListener('click', () => { $('#promptInput').value = p; runPrompt(); });
+    chipsEl.appendChild(b);
+  });
+
+  const catSel = $('#compCategory');
+  registry.getCategories().forEach(c => {
+    const o = document.createElement('option');
+    o.value = c.category;
+    o.textContent = `${c.category} (${c.count})`;
+    catSel.appendChild(o);
+  });
+
+  function renderComponents() {
+    const q = $('#compSearch').value;
+    const cat = $('#compCategory').value;
+    const hits = registry.search(q, { category: cat || null, limit: 36 });
+    const grid = $('#compGrid');
+    grid.innerHTML = hits.map(c => `
+      <div class="comp-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+          <strong style="font-size:13px">${c.name}</strong>
+          <span class="pill">${c.category}</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted)">${c.description}</div>
+        <div style="font-size:11px;color:var(--muted);font-family:var(--mono)">${c.license}</div>
+        <div class="row" style="margin-top:auto">
+          <button type="button" class="btn" data-preview-comp="${c.id}" style="flex:1;min-height:32px">Preview</button>
+          <button type="button" class="btn btn-primary" data-install-comp="${c.id}" style="flex:1;min-height:32px">Install</button>
+        </div>
+      </div>`).join('');
+
+    grid.querySelectorAll('[data-preview-comp]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.previewComp;
+        const src = registry.loadComponentSource(id, 'vanilla');
+        const html = `<!doctype html><html><head><style>${engine.vfs.exists('css/theme.css') ? engine.vfs.readFile('css/theme.css') : 'body{background:#0b0f19;color:#f1f5f9;font-family:sans-serif;padding:16px}.nf-card{background:#141b2d;border:1px solid #28324a;border-radius:14px;padding:18px}.nf-btn{background:#7c3aed;color:#fff;border:none;padding:8px 14px;border-radius:8px;cursor:pointer}.nf-btn-secondary{background:#1e293b;color:#e2e8f0}.nf-input{background:#1e293b;color:#fff;border:1px solid #334155;padding:7px 10px;border-radius:8px}.nf-badge{background:rgba(124,58,237,.2);color:#c4b5fd;padding:3px 8px;border-radius:999px;font-size:11px}'}</style></head><body><div id="slot"></div><script>${src.code.replace(/export\s+function\s+/, 'function ')}\nmount_${id.replace(/[^a-zA-Z0-9_]/g,'_')}(document.getElementById('slot'));<\/script></body></html>`;
+        $('#modalTitle').textContent = `Interactive Preview: ${id}`;
+        $('#modalBody').innerHTML = `<iframe sandbox="allow-scripts" style="width:100%;height:340px;border:1px solid var(--border);border-radius:10px;background:#0b0f19" srcdoc="${html.replace(/"/g, '&quot;')}"></iframe>`;
+        $('#modalBackdrop').classList.add('open');
+      });
+    });
+
+    grid.querySelectorAll('[data-install-comp]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.installComp;
+        $('#promptInput').value = `Add ${id.replace(/-/g, ' ')} to the existing project`;
+        runPrompt();
+        switchTab('preview');
+      });
+    });
+  }
+
+  $('#compSearch').addEventListener('input', renderComponents);
+  $('#compCategory').addEventListener('change', renderComponents);
+  renderComponents();
+
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    document.querySelectorAll('.view-panel').forEach(p => p.classList.toggle('active', p.id === `panel-${name}`));
+  }
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+
+  document.querySelectorAll('#deviceControls [data-width]').forEach(btn => {
+    btn.addEventListener('click', () => { $('#previewFrame').style.width = btn.dataset.width; });
+  });
+
+  function openFileInEditor(path) {
+    if (!engine.vfs.exists(path)) return;
+    activeFile = path;
+    if (!openTabs.includes(path)) openTabs.push(path);
+    $('#activeFilePath').textContent = path;
+    $('#codeEditor').value = engine.vfs.readFile(path);
+    renderFileTree();
+    renderEditorTabs();
+  }
+
+  function renderEditorTabs() {
+    $('#editorTabs').innerHTML = openTabs.map(p =>
+      `<button type="button" class="tab ${p === activeFile ? 'active' : ''}" data-open-tab="${p}">${p.split('/').pop()}</button>`
+    ).join('');
+    $('#editorTabs').querySelectorAll('[data-open-tab]').forEach(b => {
+      b.addEventListener('click', () => openFileInEditor(b.dataset.openTab));
+    });
+  }
+
+  function renderFileTree() {
+    const files = engine.vfs.listFiles();
+    $('#fileCount').textContent = `${files.length} files`;
+    $('#fileTree').innerHTML = files.map(f => `
+      <div class="file-item ${f.path === activeFile ? 'active' : ''}" data-path="${f.path}">
+        <span>${f.path}</span>
+        <span>${(f.size / 1024).toFixed(1)}k</span>
+      </div>`).join('');
+    $('#fileTree').querySelectorAll('[data-path]').forEach(el => {
+      el.addEventListener('click', () => { openFileInEditor(el.dataset.path); switchTab('editor'); });
+    });
+  }
+
+  function renderResult(res) {
+    lastResult = res;
+    if (res.status === 'needs_clarification') {
+      $('#clarifyBox').style.display = 'flex';
+      $('#clarifyContent').innerHTML = res.questions.map(q => `
+        <div style="margin-bottom:6px">${q.question}</div>
+        <div class="chips">${q.options.map(o => `<button type="button" class="chip" data-clarify="${o}">${o}</button>`).join('')}</div>
+      `).join('');
+      $('#clarifyContent').querySelectorAll('[data-clarify]').forEach(b => {
+        b.addEventListener('click', () => {
+          $('#promptInput').value = `Build a dark ${b.dataset.clarify.toLowerCase()}`;
+          $('#clarifyBox').style.display = 'none';
+          runPrompt();
+        });
+      });
+      return;
+    }
+    $('#clarifyBox').style.display = 'none';
+
+    if (res.status === 'unsupported') {
+      toast(res.message);
+      $('#terminalOut').textContent = `UNSUPPORTED REQUEST:\n${res.message}`;
+      switchTab('terminal');
+      return;
+    }
+
+    const ir = res.ir;
+    $('#irStatus').textContent = `${ir.intent} · ${ir.framework}`;
+    const tags = [
+      `<span class="ir-tag">theme:${ir.theme}</span>`,
+      `<span class="ir-tag">pages:${ir.constraints.pageCount}</span>`,
+      ...(ir.entities || []).map(e => `<span class="ir-tag">+${e}</span>`),
+      ...(ir.negatedEntities || []).map(e => `<span class="ir-tag neg">-${e}</span>`),
+      ...Object.entries(ir.entityBindings || {}).map(([k, v]) => `<span class="ir-tag bind">${k}:${JSON.stringify(v)}</span>`)
+    ];
+    $('#irTags').innerHTML = tags.join('');
+
+    if (res.plan) {
+      $('#planLatency').textContent = `${res.durationMs}ms`;
+      $('#planList').innerHTML = res.plan.steps.map(s => `<div>✓ ${s.label}</div>`).join('');
+    }
+
+    if (res.timeline) {
+      $('#timelineList').innerHTML = res.timeline.map(t =>
+        `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border)"><span>${t.ok ? '✓' : '✗'} ${t.tool}</span><span>${t.durationMs}ms</span></div>`
+      ).join('');
+    }
+
+    $('#terminalOut').textContent = JSON.stringify({
+      status: res.status,
+      durationMs: res.durationMs,
+      validation: res.validation,
+      execution: res.execution,
+      repair: res.repair,
+      benchmark: res.benchmark
+    }, null, 2);
+
+    currentRunId = `nf_${Date.now()}`;
+    const instrumented = instrumentHtmlForSandbox(res.combinedHtml || buildCombinedHtml(engine.vfs), currentRunId);
+    $('#previewFrame').srcdoc = instrumented;
+
+    renderFileTree();
+    if (!activeFile || !engine.vfs.exists(activeFile)) {
+      const first = engine.vfs.listFiles()[0];
+      if (first) openFileInEditor(first.path);
+    } else {
+      openFileInEditor(activeFile);
+    }
+  }
+
+  async function runPrompt() {
+    const prompt = $('#promptInput').value.trim();
+    if (!prompt) return;
+    const res = await engine.run(prompt, {
+      framework: $('#optFramework').value,
+      theme: $('#optTheme').value,
+      style: $('#optStyle').value
+    });
+    renderResult(res);
+  }
+
+  $('#btnRun').addEventListener('click', runPrompt);
+  $('#btnClear').addEventListener('click', () => { $('#promptInput').value = ''; $('#promptInput').focus(); });
+  $('#promptInput').addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); runPrompt(); }
+  });
+
+  $('#btnSaveFile').addEventListener('click', () => {
+    if (!activeFile) return;
+    engine.vfs.editFile(activeFile, $('#codeEditor').value);
+    const html = buildCombinedHtml(engine.vfs);
+    currentRunId = `nf_${Date.now()}`;
+    $('#previewFrame').srcdoc = instrumentHtmlForSandbox(html, currentRunId);
+    renderFileTree();
+    toast(`Saved ${activeFile}`);
+  });
+
+  $('#btnShowDiff').addEventListener('click', () => {
+    const snaps = engine.vfs.snapshots;
+    if (snaps.length === 0) return toast('No prior snapshots to diff against.');
+    const diffs = engine.vfs.compareVersions(snaps[snaps.length - 1].id);
+    $('#modalTitle').textContent = 'File Diff vs Last Snapshot';
+    $('#modalBody').innerHTML = `<pre style="font-family:var(--mono);font-size:12px;white-space:pre-wrap">${JSON.stringify(diffs, null, 2)}</pre>`;
+    $('#modalBackdrop').classList.add('open');
+  });
+
+  $('#btnUndo').addEventListener('click', async () => {
+    const n = engine.vfs.undo(1);
+    if (!n) return toast('Nothing to undo');
+    renderFileTree();
+    const html = buildCombinedHtml(engine.vfs);
+    $('#previewFrame').srcdoc = instrumentHtmlForSandbox(html, `nf_${Date.now()}`);
+    if (activeFile && engine.vfs.exists(activeFile)) openFileInEditor(activeFile);
+    toast('Undid last change');
+  });
+
+  $('#btnRedo').addEventListener('click', async () => {
+    const n = engine.vfs.redo(1);
+    if (!n) return toast('Nothing to redo');
+    renderFileTree();
+    const html = buildCombinedHtml(engine.vfs);
+    $('#previewFrame').srcdoc = instrumentHtmlForSandbox(html, `nf_${Date.now()}`);
+    if (activeFile && engine.vfs.exists(activeFile)) openFileInEditor(activeFile);
+    toast('Redid change');
+  });
+
+  $('#btnExportZip').addEventListener('click', () => {
+    const zip = engine.vfs.exportZip();
+    const blob = new Blob([zip], { type: 'application/zip' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'nth-forge-project.zip';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(`Exported ZIP (${(zip.length / 1024).toFixed(1)} KB)`);
+  });
+
+  $('#btnSettings').addEventListener('click', () => {
+    $('#modalTitle').textContent = 'NTH Forge V2 Settings & Shortcuts';
+    $('#modalBody').innerHTML = `
+      <div><strong>Shortcuts:</strong></div>
+      <ul>
+        <li><code>Ctrl/Cmd + Enter</code> — Generate &amp; Validate</li>
+        <li><code>Ctrl/Cmd + K</code> — Search Component Registry</li>
+      </ul>
+      <div><strong>Registered Tools:</strong> ${toolRegistry.listTools().length}</div>
+      <div><strong>Local Registry:</strong> ${registry.count().toLocaleString()} components (zero network)</div>
+    `;
+    $('#modalBackdrop').classList.add('open');
+  });
+
+  $('#btnCloseModal').addEventListener('click', () => $('#modalBackdrop').classList.remove('open'));
+  $('#modalBackdrop').addEventListener('click', (e) => { if (e.target.id === 'modalBackdrop') $('#modalBackdrop').classList.remove('open'); });
+
+  $('#btnTestClick').addEventListener('click', () => {
+    const frame = $('#previewFrame');
+    if (frame.contentWindow) {
+      frame.contentWindow.postMessage({ type: 'nf_click_first_btn', runId: currentRunId }, '*');
+    }
+  });
+
+  window.addEventListener('message', (ev) => {
+    if (ev.data && ev.data.type === 'nf_sandbox_report') {
+      const r = ev.data.report;
+      $('#sandboxSummary').textContent = `DOM: ${r.elementCount} nodes · ${r.components.length} components · OverflowX: ${r.layout.overflowX} · A11y issues: ${r.a11y.unlabeledButtons + r.a11y.missingAlt} · Errors: ${r.errors.length}`;
+      $('#inspectorOut').textContent = JSON.stringify(r, null, 2);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      switchTab('components');
+      $('#compSearch').focus();
+    }
+  });
+
+  // Initial deterministic boot
+  $('#promptInput').value = PRESETS[0];
+  runPrompt();
+})();
+</script>
+</body>
+</html>
