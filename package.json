@@ -1,0 +1,14 @@
+{
+  "name": "nth-forge-v2",
+  "version": "2.0.0",
+  "description": "NTH Forge V2 — Autonomous Deterministic Software Generation Engine (Zero-LLM, Offline-First)",
+  "type": "module",
+  "main": "src/reasoning/planner.js",
+  "scripts": {
+    "test": "node tests/run-tests.mjs",
+    "benchmark": "node tests/benchmark-200.mjs",
+    "build": "node scripts/build-dist.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {}
+}
