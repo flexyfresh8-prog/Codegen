@@ -57,10 +57,34 @@
     @media (max-width:820px){html,body{overflow:auto}.app-shell{min-height:100dvh;height:auto}.topbar{height:auto;min-height:52px;gap:8px;flex-wrap:wrap;padding:8px 12px}.brand{min-width:0}.workspace{display:flex;flex-direction:column;overflow:visible}.left-rail,.right-rail{border:0;border-bottom:1px solid var(--line);max-height:none}.left-rail{order:0}.center{order:1;min-height:72dvh}.right-rail{order:2}.conversation{max-height:170px}.file-tree{max-height:190px}.right-scroll{max-height:360px}.bottom-bar{position:sticky;bottom:0}.terminal-grid{grid-template-columns:1fr}.device-controls{display:none}.comp-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}}
     @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
  .generation-status{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);font:11px var(--mono);color:var(--green)}.generation-status[hidden]{display:none}.generation-status progress{flex:1;height:5px;accent-color:var(--green)}.code-area[readonly]{color:#b8d8c7}
+ 
+    .app-shell.home .topbar{display:none}
+    .app-shell.home .workspace{display:grid;grid-template-columns:minmax(190px,27%) 1fr;position:relative;background:#171717}
+    .app-shell.home .left-rail{background:#121212;border-right:1px solid #ffffff12;overflow:hidden}
+    .app-shell.home .left-rail>.rail-head:first-child{height:76px;font:500 26px Georgia,serif;text-transform:none;letter-spacing:-1px;color:#eee;padding:18px}
+    .app-shell.home .left-rail>.rail-head:first-child .icon-btn{display:none}
+    .app-shell.home .left-rail>.rail-section,.app-shell.home .left-rail>.file-tree,.app-shell.home .left-rail>.rail-head:not(:first-child),.app-shell.home .conversation,.app-shell.home .right-rail,.app-shell.home .center,.app-shell.home .bottom-bar{display:none}
+    .home-nav{display:none;padding:10px 16px;gap:8px;flex-direction:column}
+    .home .home-nav{display:flex}
+    .home-nav button{background:transparent;border:0;text-align:left;color:#e5e5e5;padding:13px 8px;border-radius:9px;font-size:16px;cursor:pointer}
+    .home-nav button:hover{background:#ffffff09}
+    .home-welcome{display:none}
+    .home .home-welcome{display:flex;position:absolute;left:27%;right:0;top:0;bottom:0;align-items:center;justify-content:center;flex-direction:column;gap:16px;pointer-events:none}
+    .home-symbol{font-size:46px;color:#d88d68;line-height:1}
+    .home-welcome h1{font:400 29px Georgia,serif;color:#c8c5bd;margin:0}
+    .home .composer{position:absolute;left:calc(27% + 5%);right:5%;bottom:24px;margin:0;z-index:5;background:#303030;border:1px solid #ffffff22;border-radius:28px;box-shadow:inset 0 1px 4px #ffffff10}
+    .home .prompt-box{min-height:52px;max-height:150px;padding:17px 20px;font-size:16px;resize:none}
+    .home .composer-foot{padding:7px 12px;border-color:#ffffff0c}
+    .home .btn-primary{border-radius:20px;background:#eee;color:#151515}
+    .home .composer-meta{color:#aaa}
+    .app-shell:not(.home) .workspace{animation:workspaceEnter .4s ease-out}
+    @keyframes workspaceEnter{from{opacity:.4;transform:translateY(8px)}to{opacity:1;transform:none}}
+    @media(max-width:820px){.app-shell.home{height:100dvh;min-height:100dvh}.app-shell.home .workspace{grid-template-columns: minmax(130px,27%) 1fr;min-height:0}.app-shell.home .left-rail{max-height:none}.home-nav button{font-size:13px}.home .composer{left:calc(27% + 12px);right:12px;bottom:18px}.home-welcome h1{font-size:23px}}
+    @media(max-width:480px){.app-shell.home .workspace{display:block}.app-shell.home .left-rail{height:100%;border:0}.home .home-nav{display:none}.home .home-welcome{left:0}.home .composer{left:12px;right:12px}.app-shell.home .left-rail>.rail-head:first-child{height:60px}}
   </style>
 </head>
 <body>
-<div class="app-shell">
+<div class="app-shell home">
   <header class="topbar">
     <div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 16 12 4l6 12-6-3-6 3Z"/></svg></div><span class="brand-name">NTH Forge</span><span class="version">V3</span></div>
     <div class="top-center"><span class="branch"><span class="dot"></span> main · local workspace</span><span id="regBadge">1,053 components</span></div>
@@ -68,17 +92,17 @@
   </header>
   <main class="workspace">
     <aside class="left-rail">
-      <div class="rail-head"><span>Conversation</span><button class="icon-btn" title="New prompt">＋</button></div>
-      <div class="conversation"><div class="message system"><strong>NTH Forge</strong>Deterministic workspace ready. Describe what to build or change.</div></div>
+      <div class="rail-head"><span>NTH Forge</span><button class="icon-btn" title="New prompt">＋</button></div>
+      <nav class="home-nav"><button id="homeNew">＋ &nbsp; New project</button><button id="homeWorkspace">⌘ &nbsp; Workspace</button><button id="homeComponents">▦ &nbsp; Components</button><button id="homeSettings">⚙ &nbsp; Settings</button></nav><div class="conversation"><div class="message system"><strong>NTH Forge</strong>Deterministic workspace ready. Describe what to build or change.</div></div>
       <div class="composer"><textarea id="promptInput" class="prompt-box" placeholder="Describe an app or request a change…"></textarea><div class="composer-foot"><div class="composer-meta"><span class="kbd">⌘↵</span><span>to generate</span><button class="btn" id="btnClear">Clear</button></div><button class="btn btn-primary" id="btnRun">Generate</button></div></div>
       <div class="rail-section"><div class="context-row"><select id="optFramework" class="select" aria-label="Target Framework"><option value="vanilla">Vanilla HTML/JS</option><option value="react">React + TypeScript</option></select><select id="optTheme" class="select" aria-label="Theme"><option value="auto">Auto theme</option><option value="dark">Dark theme</option><option value="light">Light theme</option></select><select id="optStyle" class="select" aria-label="Design Style"><option value="auto">Auto visual system</option><option value="liquid-glass">Liquid Glass</option><option value="minimalist">Minimalist</option><option value="apple-inspired">Apple-Inspired</option><option value="cyberpunk">Cyberpunk</option><option value="brutalist">Brutalist</option><option value="editorial">Editorial</option></select></div></div>
       <div class="rail-section"><div class="section-title"><span>Suggestions</span><span>⌘ K</span></div><div id="presetChips" class="chips"></div></div>
       <div id="clarifyBox" class="rail-section" style="display:none"><div class="section-title"><span>Clarification</span></div><div id="clarifyContent"></div></div>
       <div class="rail-head"><span>Project files</span><span id="fileCount">0</span></div><div id="fileTree" class="file-tree"></div>
     </aside>
-    <section class="center">
+    <div class="home-welcome"><div class="home-symbol" aria-hidden="true">✳</div><h1>What shall we build?</h1></div><section class="center">
       <div class="centerbar"><div class="tabs" role="tablist"><button class="tab active" data-tab="preview">Preview</button><button class="tab" data-tab="editor">Editor</button><button class="tab" data-tab="terminal">Terminal</button><button class="tab" data-tab="timeline">Activity</button><button class="tab" data-tab="components">Components</button></div><div class="device-controls" id="deviceControls"><button class="btn" data-width="100%">Desktop</button><button class="btn" data-width="768px">iPad</button><button class="btn" data-width="390px">Mobile</button></div></div>
-      <div class="generation-status" id="generationStatus" hidden role="status"><span id="generationLabel">Generating…</span><progress id="generationProgress" max="100" value="0"></progress><button class="btn" id="btnSkipWriting">Skip animation</button></div><div class="pane-body">
+      <div class="generation-status" id="generationStatus" hidden role="status"><span id="generationLabel">Generating…</span><progress id="generationProgress" max="100" value="0"></progress></div><div class="pane-body">
         <div id="panel-preview" class="view-panel active"><div class="preview-stage"><iframe id="previewFrame" class="preview-frame" sandbox="allow-scripts" title="Sandboxed Live Preview"></iframe></div><div class="sandbox-bar"><span id="sandboxSummary">Preview idle</span><button class="btn" id="btnTestClick">Test interaction</button></div></div>
         <div id="panel-editor" class="view-panel"><div class="editor-tabs" id="editorTabs"></div><div class="editor-tools"><span id="activeFilePath">No file selected</span><div><button class="btn" id="btnSaveFile">Save &amp; run</button><button class="btn" id="btnShowDiff">View diff</button></div></div><textarea id="codeEditor" class="code-area" spellcheck="false"></textarea></div>
         <div id="panel-terminal" class="view-panel"><div class="terminal-grid"><div class="inspector"><div class="section-title"><span>Execution output</span><span class="ok-text">live</span></div><pre id="terminalOut"></pre></div><div class="inspector"><div class="section-title"><span>Inspector</span><span>DOM / A11y</span></div><pre id="inspectorOut"></pre></div></div></div>
@@ -4802,7 +4826,7 @@ class AutonomousEngine {
     const start=performance.now();
     await new Promise(resolve=>{
       function frame(now){
-        const p=skipWriting?1:Math.min(1,(now-start)/duration);
+        const p=Math.min(1,(now-start)/duration);
         const n=Math.floor(code.length*p);
         if(editor.value.length!==n){editor.value=code.slice(0,n);editor.setSelectionRange(n,n);editor.scrollTop=editor.scrollHeight;}
         progress(p);
@@ -4812,7 +4836,7 @@ class AutonomousEngine {
     });
     editor.value=code;
   }
-  $('#btnSkipWriting').addEventListener('click',()=>{skipWriting=true;});
+
   const toast = (msg) => {
     const el = document.createElement('div');
     el.className = 'toast';
@@ -5000,6 +5024,7 @@ class AutonomousEngine {
   async function runPrompt() {
     const prompt=$('#promptInput').value.trim();
     if(!prompt||runInProgress)return;
+    $('.app-shell').classList.remove('home');
     runInProgress=true;skipWriting=false;
     const controls=['#btnRun','#btnSaveFile','#btnUndo','#btnRedo','#btnExportZip'];
     controls.forEach(id=>$(id).disabled=true);
@@ -5138,6 +5163,10 @@ class AutonomousEngine {
   });
 
   // Initial deterministic boot
+  $('#homeNew').addEventListener('click',()=>$('#promptInput').focus());
+  $('#homeWorkspace').addEventListener('click',()=>{$('.app-shell').classList.remove('home');switchTab('editor');});
+  $('#homeComponents').addEventListener('click',()=>{$('.app-shell').classList.remove('home');switchTab('components');});
+  $('#homeSettings').addEventListener('click',()=>$('#btnSettings').click());
   // Wait for explicit generation.
 })();
 </script>
