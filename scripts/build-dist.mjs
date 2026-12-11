@@ -11,7 +11,7 @@ import { buildZip } from '../src/core/vfs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
-const outputDir = path.resolve(rootDir, '../../output');
+const outputDir = path.resolve(rootDir, 'output');
 
 const MODULE_ORDER = [
   'src/core/hash-prng.js',
@@ -72,6 +72,7 @@ fs.writeFileSync(path.join(outputDir, 'nth-forge-v2.html'), finalHtml, 'utf8');
 const filesForZip = {};
 function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (dir === rootDir && entry.name === 'output') continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) walk(full);
     else {
